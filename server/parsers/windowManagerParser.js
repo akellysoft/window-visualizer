@@ -203,6 +203,116 @@ export function parseWindowInsetsState(text) {
 }
 
 /**
+ * Parse the full window list from WINDOW MANAGER WINDOWS section.
+ * Extracts each Window#{N} entry with frames, visibility, type, etc.
+ */
+export function parseWindowList(text) {
+  const windows = [];
+  const lines = text.split('\n');
+  let current = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    // Match window entry header: "  Window #0 Window{abc123 u0 StatusBar}:"
+    const entryMatch = WINDOW_ENTRY_RE.exec(line);
+    if (entryMatch) {
+      if (current) windows.push(current);
+      current = {
+        index: parseInt(entryMatch[1], 10),
+        windowHash: entryMatch[2],
+        name: entryMatch[3].trim(),
+        displayId: 0,
+        ownerUid: 0,
+        packageName: '',
+        windowType: '',
+        windowTypeCode: 0,
+        format: '',
+        requestedSize: { width: 0, height: 0 },
+        frames: {
+          parent: { left: 0, top: 0, right: 0, bottom: 0 },
+          display: { left: 0, top: 0, right: 0, bottom: 0 },
+          frame: { left: 0, top: 0, right: 0, bottom: 0 },
+          last: { left: 0, top: 0, right: 0, bottom: 0 },
+          insetsChanged: false,
+        },
+        visibility: 'gone',
+        hasSurface: false,
+        isOnScreen: false,
+        isVisible: false,
+        baseLayer: 0,
+        subLayer: 0,
+        animator: { name: entryMatch[3].trim(), shown: false, drawState: '' },
+      };
+      continue;
+    }
+
+    if (!current) continue;
+    const trimmed = line.trim();
+
+    // Frames
+    const framesMatch = FRAMES_RE.exec(trimmed);
+    if (framesMatch) {
+      current.frames.parent = parseFrame(framesMatch[1]) ?? current.frames.parent;
+      current.frames.display = parseFrame(framesMatch[2]) ?? current.frames.display;
+      current.frames.frame = parseFrame(framesMatch[3]) ?? current.frames.frame;
+      continue;
+    }
+
+    // Window type
+    const typeMatch = WINDOW_TYPE_RE.exec(trimmed);
+    if (typeMatch) {
+      current.windowType = typeMatch[1];
+    }
+
+    // View visibility
+    const visMatch = VIEW_VISIBILITY_RE.exec(trimmed);
+    if (visMatch) {
+      current.visibility = visMatch[1] === '0x0' ? 'visible' : 'gone';
+    }
+
+    // hasSurface
+    const surfaceMatch = HAS_SURFACE_RE.exec(trimmed);
+    if (surfaceMatch) {
+      current.hasSurface = surfaceMatch[1] === 'true';
+    }
+
+    // isOnScreen
+    const onScreenMatch = IS_ON_SCREEN_RE.exec(trimmed);
+    if (onScreenMatch) {
+      current.isOnScreen = onScreenMatch[1] === 'true';
+    }
+
+    // isVisible
+    const visibleMatch = IS_VISIBLE_RE.exec(trimmed);
+    if (visibleMatch) {
+      current.isVisible = visibleMatch[1] === 'true';
+    }
+
+    // Package name from mOwnerUid line (e.g., "mOwnerUid=10123 showForAllUsers=false ...")
+    const pkgMatch = trimmed.match(/package=(\S+)/);
+    if (pkgMatch) {
+      current.packageName = pkgMatch[1];
+    }
+
+    // Requested size
+    const reqMatch = trimmed.match(/mRequestedWidth=(\d+)\s+mRequestedHeight=(\d+)/);
+    if (reqMatch) {
+      current.requestedSize = { width: parseInt(reqMatch[1], 10), height: parseInt(reqMatch[2], 10) };
+    }
+
+    // Display ID
+    const dispMatch = trimmed.match(/mDisplayId=(\d+)/);
+    if (dispMatch) {
+      current.displayId = parseInt(dispMatch[1], 10);
+    }
+  }
+
+  if (current) windows.push(current);
+  return windows;
+}
+
+/**
  * Parse Window Animator state.
  */
 export function parseAnimatorState(text) {
@@ -295,10 +405,14 @@ export function parseWindowManagerDump(text) {
   const displayContents = parseDisplayContents(text);
   if (!displayContents) warnings.push('Display contents section not found');
 
+  const windowList = parseWindowList(text);
+  if (windowList.length === 0) warnings.push('No windows found in dump');
+
   return {
     insetsState,
     animatorState,
     displayContents,
+    windowList,
     warnings,
     errors: [],
     timestamp: new Date().toISOString(),

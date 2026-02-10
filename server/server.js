@@ -89,7 +89,7 @@ app.post('/api/window-visualizer/parse-dumpstate', (req, res) => {
 
     log(`Parsing dumpstate: ${text.length} characters`);
     const result = parseDumpstate(text);
-    log(`Parse complete: ${result.snapshot.layers.length} layers, ${result.timeline.length} events, ${result.warnings.length} warnings`);
+    log(`Parse complete: ${result.snapshot.layers.length} layers, ${result.snapshot.windows.length} windows, ${result.timeline.length} events, ${result.warnings.length} warnings`);
 
     res.json({
       success: true,
@@ -123,7 +123,7 @@ app.post('/api/window-visualizer/upload-dumpstate', upload.single('file'), (req,
     const text = fs.readFileSync(filePath, 'utf-8');
     log(`Parsing dumpstate: ${text.length} characters`);
     const result = parseDumpstate(text);
-    log(`Parse complete: ${result.snapshot.layers.length} layers, ${result.timeline.length} events, ${result.warnings.length} warnings`);
+    log(`Parse complete: ${result.snapshot.layers.length} layers, ${result.snapshot.windows.length} windows, ${result.timeline.length} events, ${result.warnings.length} warnings`);
 
     res.json({
       success: true,

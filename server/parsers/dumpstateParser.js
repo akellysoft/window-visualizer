@@ -139,7 +139,7 @@ export function parseDumpstate(text) {
     compositionList: sfResult?.compositionList ?? [],
     layerFEStates: sfResult?.layerFEStates ?? [],
     effects: sfResult?.effects ?? [],
-    windows: wmResult?.animatorState?.windows ?? [],
+    windows: wmResult?.windowList ?? [],
     insetsState: wmResult?.insetsState ?? null,
     displayContents: wmResult?.displayContents ?? null,
   };

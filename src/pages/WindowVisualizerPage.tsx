@@ -155,33 +155,36 @@ function WindowVisualizerContent() {
 
   // Derived data from current snapshot
   const display = currentSnapshot?.display ?? { displayId: 0, resolution: { width: 1080, height: 2340 }, dpi: { x: 450, y: 450 }, rotation: 0 };
-  const snapshotLayers = currentSnapshot?.layers;
-  const snapshotWindows = currentSnapshot?.windows;
+  const snapshotLayers = currentSnapshot?.layers as any[] | undefined;
+  const snapshotWindows = currentSnapshot?.windows as any[] | undefined;
   const layers = snapshotLayers ?? [];
   const windows = snapshotWindows ?? [];
 
-  // Convert SurfaceFlingerLayer[] to HwcLayer[] for LayerStackCanvas
+  // Convert layers to HwcLayer[] for LayerStackCanvas.
+  // Backend returns HWC format (displayFrame/sourceCrop).
+  // Frontend parser returns SurfaceFlingerLayer format (bounds).
+  // Handle both formats.
   const hwcLayers: HwcLayer[] = useMemo(() => {
     if (!snapshotLayers) return [];
-    return snapshotLayers.map((l, i) => ({
+    return snapshotLayers.map((l: any, i: number) => ({
       name: l.name,
-      zOrder: i,
-      windowType: l.metadata?.windowType ? Number(l.metadata.windowType) : 0,
-      layerClass: 0,
-      compositionType: "DEVICE" as const,
-      transform: 0,
-      displayFrame: l.bounds,
-      sourceCrop: l.bounds,
-      focused: false,
-      frameRateCompatibility: "",
+      zOrder: l.zOrder ?? i,
+      windowType: l.windowType ?? (l.metadata?.windowType ? Number(l.metadata.windowType) : 0),
+      layerClass: l.layerClass ?? 0,
+      compositionType: (l.compositionType ?? "DEVICE") as HwcLayer["compositionType"],
+      transform: typeof l.transform === "number" ? l.transform : 0,
+      displayFrame: l.displayFrame ?? l.bounds ?? { left: 0, top: 0, right: 0, bottom: 0 },
+      sourceCrop: l.sourceCrop ?? l.bounds ?? { left: 0, top: 0, right: 0, bottom: 0 },
+      focused: l.focused ?? false,
+      frameRateCompatibility: l.frameRateCompatibility ?? "",
     }));
   }, [snapshotLayers]);
 
   const selectedHwcLayer = hwcLayers.find((l) => l.name === state.selectedLayerName) ?? null;
-  const selectedWindow = windows.find((w) => w.windowHash === state.selectedWindowHash) ?? null;
+  const selectedWindow = windows.find((w: any) => (w.windowHash ?? w.name) === state.selectedWindowHash) ?? null;
 
-  const visibleWindowCount = windows.filter((w) => w.isVisible).length;
-  const visibleLayerCount = layers.filter((l) => !l.invisible).length;
+  const visibleWindowCount = windows.filter((w: any) => w.isVisible !== false).length;
+  const visibleLayerCount = layers.filter((l: any) => !l.invisible).length;
 
   return (
     <div className="min-h-screen bg-background">
@@ -381,7 +384,7 @@ function WindowVisualizerContent() {
                       />
                       <div className="mt-4">
                         <p className="text-xs text-muted-foreground">
-                          {windows.length} windows ({visibleWindowCount} visible, {windows.filter(w => w.hasSurface).length} with surface)
+                          {windows.length} windows ({visibleWindowCount} visible{windows.some((w: any) => w.hasSurface !== undefined) ? `, ${windows.filter((w: any) => w.hasSurface).length} with surface` : ""})
                         </p>
                       </div>
                     </TabsContent>
